@@ -63,7 +63,7 @@ def journey(browser,name,width,height,mobile=False,reduce="reduce"):
     page.route(PEACH_GIF,lambda route:route.fulfill(status=200,content_type="image/gif",body=PEACH_FIXTURE))
     page.goto(url,wait_until="networkidle")
     expect(page.locator("#app")).to_be_visible()
-    expect(page.locator(".preview-mark")).to_have_text("V9.11 preview")
+    expect(page.locator(".preview-mark")).to_have_text("V9.12 preview")
     expect(page.locator("select[data-color-id],select#wrap,select#ribbon")).to_have_count(0)
     expect(page.locator(".edition")).to_have_count(0)
     expect(page.locator("#app footer")).to_have_count(0)
@@ -209,12 +209,15 @@ def journey(browser,name,width,height,mobile=False,reduce="reduce"):
     assert saved(page)["bouquet"]==original_order
     expect(page.locator("#bouquetArt [data-flower]")).to_have_count(6)
     page.locator(".live-workbench").screenshot(path=str(OUT/(name+"-workbench.png")),animations="disabled")
-    # Scroll controls past the pin threshold and confirm the preview masks the whole width.
-    if height>520:
-        page.locator("#greenhouse").evaluate("""el=>{const p=el.querySelector(".live-workbench");el.scrollTop+=p.getBoundingClientRect().top-el.getBoundingClientRect().top+100}""")
-        page.wait_for_timeout(450)
-        assert page.locator("#greenhouse").evaluate("""el=>{const p=el.querySelector(".live-workbench"),r=el.getBoundingClientRect(),b=p.getBoundingClientRect(),bg=getComputedStyle(p).backgroundColor;const hit=(x,y)=>p.contains(document.elementFromPoint(x,y));return el.scrollTop>0&&Math.abs(b.top-r.top-el.clientTop)<=2&&Math.abs(b.left-r.left-el.clientLeft)<=1&&Math.abs(b.width-el.clientWidth)<=1&&bg==="rgb(245, 237, 222)"&&hit(b.left+1,b.top+1)&&hit(b.right-2,b.top+1)}"""), "sticky preview leaves an exposed scrolling gap"
-        page.locator("#greenhouse").screenshot(path=str(OUT/(name+"-workbench-pinned.png")),animations="disabled")
+    # Canvas and dock remain fixed as the tools independently scroll.
+    before_canvas=page.locator(".live-workbench").bounding_box()
+    page.locator("#studioWorkspace").evaluate("el=>el.scrollTop=el.scrollHeight")
+    assert page.locator(".live-workbench").bounding_box()==before_canvas
+    expect(page.locator("#studioNav")).to_be_in_viewport()
+    page.locator("#greenhouse").screenshot(path=str(OUT/(name+"-workbench-pinned.png")),animations="disabled")
+    click(page,'button[data-panel-size="collapsed"]');expect(page.locator("#studioWorkspace")).to_be_hidden()
+    click(page,'button[data-panel-size="balanced"]');expect(page.locator("#studioWorkspace")).to_be_visible()
+    click(page,"#inspectBouquet");expect(page.locator("#inspectDialog")).to_be_visible();click(page,"#zoomIn");expect(page.locator("#inspectZoomValue")).to_have_text("125%");click(page,"#closeInspect")
     click(page,"#editPosition")
     expect(page.locator("#studio-arrange")).to_be_visible()
     expect(page.locator("#bouquetArt .flower-handle")).to_have_count(6)
@@ -247,8 +250,8 @@ def journey(browser,name,width,height,mobile=False,reduce="reduce"):
     assert saved(page)["wrap"]=="blush", "wrapping swatch click did not commit"
     expect(page.locator('#wrap button[data-color-value="blush"]')).to_have_attribute("aria-pressed","true")
     expect(page.locator("#bouquetArt .wrap-left path").first).to_have_attribute("fill","#e3b6bd")
-    page.locator("#paperStyle").select_option("botanical")
-    page.locator("#ribbonStyle").select_option("long")
+    click(page,'#paperStyleCards button[data-option-value="botanical"]')
+    click(page,'#ribbonStyleCards button[data-option-value="long"]')
     assert not saved(page)["wrapped"]
     expect(page.locator("#paperPreviewStatus")).to_be_visible()
     expect(page.locator("#bouquetArt .wrap-left")).to_be_visible()
@@ -389,9 +392,9 @@ def expansion_pilot(browser):
     assert len(saved(page)["bouquet"])==12
     assert saved(page)["foliage"]=={"classic":4,"eucalyptus":0,"fern":0,"olive":0,"ruscus":0}
     studio(page,"foliage")
-    page.locator("#foliage-classic").select_option("0")
+    for _ in range(4): click(page,"#foliage-classic + .quantity-stepper .quantity-minus")
     for id,count in [("eucalyptus",2),("fern",3),("olive",1),("ruscus",2)]:
-        page.locator("#foliage-"+id).select_option(str(count))
+        for _ in range(count): click(page,"#foliage-"+id+" + .quantity-stepper .quantity-plus")
         expect(page.locator(f'#bouquetArt [data-foliage="{id}"]')).to_have_count(count)
     expect(page.locator("#foliageTotal")).to_have_text("8 foliage sprigs")
     page.locator("#greenery").uncheck();expect(page.locator("#bouquetArt [data-foliage]")).to_have_count(0);expect(page.locator("#foliage-fern")).to_be_disabled()
@@ -399,7 +402,7 @@ def expansion_pilot(browser):
     click(page,"#undoBouquet");expect(page.locator("#bouquetArt [data-foliage]")).to_have_count(0)
     click(page,"#redoBouquet");expect(page.locator("#bouquetArt [data-foliage]")).to_have_count(8)
     studio(page,"arrange")
-    page.locator("#arrangementStyle").select_option("compact")
+    click(page,'#arrangementStyleCards button[data-option-value="compact"]')
     assert saved(page)["arrangement"]=="compact"
     page.locator("#positionScope").select_option("foliage")
     click(page,"#editPosition")
@@ -421,11 +424,11 @@ def expansion_pilot(browser):
     assert saved(page)["foliagePlacements"]["fol-eucalyptus~2"]!=prior
     click(page,"#editPosition");page.locator("#positionScope").select_option("flowers")
     studio(page,"materials")
-    click(page,'#wrap button[data-color-value="lavender"]');page.locator("#paperStyle").select_option("gingham")
+    click(page,'#wrap button[data-color-value="lavender"]');click(page,'#paperStyleCards button[data-option-value="gingham"]')
     page.locator('#ribbon button[data-color-value="wine"]').focus()
     page.keyboard.press("Enter")
     assert saved(page)["ribbon"]=="wine"
-    page.locator("#ribbonStyle").select_option("double");page.locator("#ribbonMaterial").select_option("lace")
+    click(page,'#ribbonStyleCards button[data-option-value="double"]');click(page,'#ribbonMaterialCards button[data-option-value="lace"]')
     expect(page.locator("#bouquetArt #paperPattern")).to_have_count(1);expect(page.locator("#bouquetArt #ribbonTexture")).to_have_count(1)
     expect(page.locator('#wrap button[aria-pressed="true"]')).to_have_attribute("data-color-value","lavender")
     expect(page.locator('#ribbon button[aria-pressed="true"]')).to_have_attribute("data-color-value","wine")
@@ -440,24 +443,25 @@ def expansion_pilot(browser):
     studio(page,"keepsakes")
     click(page,"#wrapBouquet")
     studio(page,"arrange")
-    page.locator("#arrangementStyle").select_option("cascade")
+    click(page,'#arrangementStyleCards button[data-option-value="cascade"]')
     assert saved(page)["arrangement"]=="cascade"
     studio(page,"keepsakes")
     click(page,"#wrapBouquet")
     expect(page.locator("#bouquetArt .bouquet-heads [data-flower]")).to_have_count(12)
     expect(page.locator("#bouquetArt .bouquet-interior")).to_have_attribute("clip-path","url(#bouquetMouth)")
     studio(page,"accessories")
-    page.locator("#accessoryCard").select_option("blush")
+    click(page,'#accessoryCardCards button[data-option-value="blush"]')
     page.locator("#accessoryCardText").fill("For you & <love>")
     studio(page,"foliage");studio(page,"accessories")
     expect(page.locator("#accessoryCardText")).to_have_value("For you & <love>")
-    page.locator("#accessoryTag").select_option("sage")
+    click(page,'#accessoryTagCards button[data-option-value="sage"]')
     page.locator("#accessoryTagText").fill("Always")
-    page.locator("#accessoryTrim").select_option("ivory")
-    page.locator("#accessoryPearls").select_option("5")
-    page.locator("#accessoryFillers").select_option("berries")
-    page.locator("#accessoryFillerCount").select_option("4")
+    click(page,'#accessoryTrimCards button[data-option-value="ivory"]')
+    click(page,'#accessoryPearlsCards button[data-option-value="5"]')
+    click(page,'#accessoryFillersCards button[data-option-value="berries"]')
+    for _ in range(3): click(page,"#accessoryFillerCountStepper .quantity-plus")
     assert saved(page)["accessories"]["card"]=="none"
+    expect(page.locator("#bouquetArt .bouquet-message-card")).to_be_visible()
     click(page,"#applyAccessories")
     assert saved(page)["accessories"]=={"card":"blush","cardText":"For you & <love>","tag":"sage","tagText":"Always","trim":"ivory","pearls":5,"fillers":"berries","fillerCount":4}
     for part in ["bouquet-message-card","bouquet-gift-tag","bouquet-lace-trim","bouquet-pearl-accents","bouquet-ornamental-fillers"]:
