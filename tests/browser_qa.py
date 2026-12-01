@@ -63,7 +63,7 @@ def journey(browser,name,width,height,mobile=False,reduce="reduce"):
     page.route(PEACH_GIF,lambda route:route.fulfill(status=200,content_type="image/gif",body=PEACH_FIXTURE))
     page.goto(url,wait_until="networkidle")
     expect(page.locator("#app")).to_be_visible()
-    expect(page.locator(".preview-mark")).to_have_text("V9.13 preview")
+    expect(page.locator(".preview-mark")).to_have_text("V9.13.1 preview")
     expect(page.locator("select[data-color-id],select#wrap,select#ribbon")).to_have_count(0)
     expect(page.locator(".edition")).to_have_count(0)
     expect(page.locator("#app footer")).to_have_count(0)
@@ -482,10 +482,19 @@ def expansion_pilot(browser):
     stats=page.evaluate("""()=>{const svg=document.querySelector('#bouquetArt svg'),start=performance.now();for(let i=0;i<20;i++)GardenModel.bouquetSvg(JSON.parse(localStorage.getItem('the-garden-we-grew-v9-preview')),'QA');return {bytes:new TextEncoder().encode(svg.outerHTML).length,paths:svg.querySelectorAll('path').length,avgRenderMs:(performance.now()-start)/20}}""")
     click(page,"#png");expect(page.locator("#savedBouquetImage")).to_be_visible();page.wait_for_function("()=>document.querySelector('#savedBouquetImage').naturalWidth===1200")
     click(page,"#closeImageDialog")
+    before_direct=saved(page)
+    click(page,"#saveBouquetDirect");expect(page.locator("#saveBouquetDialog")).to_be_visible()
+    expect(page.locator("#collectionDialog")).to_be_hidden()
+    page.locator("#saveBouquetName").fill("Cancelled bouquet");click(page,"#cancelSaveBouquet")
+    assert saved(page)==before_direct
+    click(page,"#saveBouquetDirect");page.locator("#saveBouquetName").fill("   ");click(page,"#confirmSaveBouquet")
+    expect(page.locator("#saveBouquetDialog")).to_be_visible();assert saved(page)==before_direct
+    page.locator("#saveBouquetName").fill("First bouquet");page.locator("#saveBouquetName").press("Enter")
+    expect(page.locator("#saveBouquetDialog")).to_be_hidden();expect(page.locator("#directSaveStatus")).to_be_visible()
+    assert saved(page)["collection"][0]["name"]=="First bouquet"
+    assert all(saved(page)[k]==v for k,v in before_direct.items() if k!="collection")
     click(page,"#openCollection")
     expect(page.locator("#collectionDialog")).to_be_visible()
-    page.locator("#collectionNewName").fill("First bouquet");click(page,"#collectionSave")
-    assert saved(page)["collection"][0]["name"]=="First bouquet"
     first=saved(page)["collection"][0]["snapshot"]
     expect(page.locator("#collectionPreview")).to_be_visible()
     expect(page.locator("#collectionGallery .collection-thumb")).to_have_count(1)
