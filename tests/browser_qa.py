@@ -63,7 +63,7 @@ def journey(browser,name,width,height,mobile=False,reduce="reduce"):
     page.route(PEACH_GIF,lambda route:route.fulfill(status=200,content_type="image/gif",body=PEACH_FIXTURE))
     page.goto(url,wait_until="networkidle")
     expect(page.locator("#app")).to_be_visible()
-    expect(page.locator(".preview-mark")).to_have_text("V9.10 preview")
+    expect(page.locator(".preview-mark")).to_have_text("V9.11 preview")
     expect(page.locator("select[data-color-id],select#wrap,select#ribbon")).to_have_count(0)
     expect(page.locator(".edition")).to_have_count(0)
     expect(page.locator("#app footer")).to_have_count(0)
@@ -646,6 +646,20 @@ def atmosphere_review(browser):
     context.close()
     print("V9.10 atmosphere: five time settings, three weather states, decorations, persistence, reduced motion, original reset and export isolation PASS.",flush=True)
 
+def release_storage_review(browser):
+    for raw in ["{bad json", '{"version":99,"plants":{},"bouquet":[]}', '{"version":2,"plants":null,"bouquet":[]}']:
+        context=browser.new_context(reduced_motion="reduce")
+        page=context.new_page()
+        page.add_init_script("""(()=>{const key=%s;localStorage.setItem(key,%s)})()"""%(json.dumps(KEY),json.dumps(raw)))
+        page.goto(url,wait_until="networkidle");expect(page.locator("#app")).to_be_visible()
+        expect(page.locator("#storageWarning")).to_be_visible()
+        click(page,"#openGate");go(page,"gardenPath","nursery");plant(page,"rose",0)
+        assert page.evaluate("(key)=>localStorage.getItem(key)",KEY)==raw
+        page.once("dialog",lambda d:d.accept());click(page,"#reset")
+        assert page.evaluate("(key)=>localStorage.getItem(key)",KEY)==raw
+        context.close()
+    print("V9.11 corrupt/future save preservation PASS.",flush=True)
+
 try:
     with sync_playwright() as p:
         chrome=os.environ.get("GARDEN_QA_CHROME")
@@ -660,6 +674,7 @@ try:
         structure_review(browser)
         gallery_review(browser)
         atmosphere_review(browser)
+        release_storage_review(browser)
         browser.close()
     print("Browser QA PASS; screenshots and exports:",OUT,flush=True)
 finally:

@@ -1,6 +1,6 @@
-# A Garden Of Our Own — hosted V9.5 testing preview
+# A Garden Of Our Own — hosted V9.11 testing preview
 
-Approved separate preview. Pinned source: [V9.5 release review](https://github.com/Wo0f27/the-garden-we-grew/tree/ca4ad52ae2e17967a9248fbc1f6ce88c398a6b8d) (source CI [passed](https://github.com/Wo0f27/the-garden-we-grew/actions/runs/46547412235)). This is not the original production garden.
+Approved separate preview. Pinned source: [V9.11 release review](https://github.com/Wo0f27/the-garden-we-grew/tree/ca4ad52ae2e17967a9248fbc1f6ce88c398a6b8d) (source CI [passed](https://github.com/Wo0f27/the-garden-we-grew/actions/runs/46547412235)). This is not the original production garden.
 
 ## Hosting
 In this repository only: Settings > Pages > Deploy from a branch > main > /(root) > Save. Intended URL: https://wo0f27.github.io/the-garden-we-grew-v9-preview/. Do not change the original repository's Pages settings. Public preview is not access-controlled; noindex is advisory only.
