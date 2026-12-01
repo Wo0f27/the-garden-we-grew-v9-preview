@@ -1,0 +1,101 @@
+/* Scene layout and motion: original project styling.
+   Petal/firefly drift adapted from yZhanWeather src/conf.js, MIT.
+   Copyright (c) 2023 馒头饭. Full notice: vendor/yZhanWeather/LICENSE. */
+#gateLeft,#gateRight{transform-box:fill-box;transition:transform .78s cubic-bezier(.25,.75,.24,1),opacity .7s ease;transform-origin:center}
+.gate-open #gateLeft{transform:translateX(-18px) scaleX(.18);transform-origin:left center;opacity:.75}
+.gate-open #gateRight{transform:translateX(18px) scaleX(.18);transform-origin:right center;opacity:.75}
+/* Walkthrough uses the entrance and path SVG cameras; never transform the entire journey. */
+#gardenJourney:not([hidden]){animation:none}
+#openGate[aria-disabled="true"]{cursor:wait}
+/* Keep the destination frame calm until the pullback has settled. */
+.gate-arriving #gardenPath .scene-effects{visibility:hidden}
+@keyframes journey-arrive{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.scene{margin:0 0 38px;padding:25px 0 0;border-top:1px solid var(--line);scroll-margin-top:12px}
+.scene-heading{text-align:center;max-width:600px;margin:0 auto 20px}.scene-heading p:last-child{color:var(--muted);max-width:35em;margin:auto}
+.scene-picture{position:relative;overflow:hidden;border:1px solid #bba987;border-radius:120px 120px 9px 9px;background:#dbe5d0;box-shadow:var(--shadow);max-width:850px;margin:0 auto}
+.scene-picture svg{display:block;width:100%;height:auto;max-height:450px}
+.scene-caption{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px 18px;margin:18px 0 0;text-align:center;color:var(--muted);font-size:.85rem}
+.scene-caption p{margin:0}.scene-effects{position:absolute;inset:0;overflow:hidden;pointer-events:none;user-select:none}
+.scene-effects i{position:absolute;left:var(--x);display:block;animation-play-state:paused}
+.scene-visible .scene-effects i{animation-play-state:running}
+.motion-paused .scene-effects i{animation-play-state:paused!important}
+.ambient-petal{top:-12px;width:9px;height:6px;border-radius:50% 0;background:linear-gradient(to right,#dba2b1,#fff1e7);animation:scene-petal var(--duration) linear var(--delay) infinite}
+@keyframes scene-petal{from{opacity:.85;transform:translate(0,-12px) rotate(0)}to{opacity:.2;transform:translate(var(--drift),480px) rotate(45deg)}}
+.ambient-firefly{top:55%;width:5px;height:5px;border-radius:50%;background:#fff1ab;box-shadow:0 0 8px #fff4ab;animation:scene-firefly var(--duration) ease-in-out var(--delay) infinite alternate}
+@keyframes scene-firefly{from{opacity:.1;transform:translateY(45px) rotate(55deg) skew(5deg,5deg)}to{opacity:.9;transform:translate(var(--drift),-65px) rotate(45deg)}}
+.garden-letter{margin:25px auto;max-width:580px;background:#fffaf0;border:1px solid #c5a371;box-shadow:var(--shadow);padding:32px 40px;border-radius:5px;text-align:center;animation:journey-arrive .5s ease both}
+.garden-letter p{white-space:pre-wrap;line-height:1.85;font-family:Georgia,serif;color:#53634f}.garden-letter .signature{font-style:italic;color:#996f75;margin-top:22px}
+.growth-reveal svg{animation:unfold .45s ease both;transform-origin:center bottom}
+@media(max-width:750px){.scene{margin-bottom:25px}.scene-picture{border-radius:75px 75px 8px 8px}.scene-heading{margin-bottom:14px}.garden-letter{padding:26px 20px}.scene-caption{gap:9px}}
+@media(prefers-reduced-motion:reduce){.scene-effects{display:none}#gateLeft,#gateRight{transition:none}.garden-letter,#gardenJourney,.growth-reveal svg{animation:none!important}}
+
+/* Prototype 05: limited butterfly effect adapted from yZhanWeather's two-wing
+   CSS approach, pinned revision 9f3eb3d41910740319813c4f87011880ea1c5978. */
+.ambient-butterfly{top:30%;width:22px;height:17px;animation:butterfly-flight var(--duration) ease-in-out var(--delay) infinite alternate;opacity:.78}
+.ambient-butterfly span{position:absolute;top:1px;width:11px;height:15px;background:linear-gradient(135deg,#fff6da,#d6a2b3);border-radius:80% 80% 40% 80%;box-shadow:inset 0 0 0 1px #b48785a0;animation:wing-beat .48s ease-in-out infinite alternate}
+.ambient-butterfly span:first-child{left:0;transform-origin:right center}.ambient-butterfly span:last-child{right:0;transform-origin:left center;border-radius:80% 80% 80% 40%}.ambient-butterfly:after{content:"";position:absolute;left:10px;top:4px;width:2px;height:10px;background:#806a59;border-radius:2px}
+@keyframes wing-beat{from{transform:scaleX(.38)}to{transform:scaleX(1)}}@keyframes butterfly-flight{from{transform:translate(-15px,20px) rotate(-12deg)}to{transform:translate(var(--drift),-35px) rotate(16deg)}}
+.scene-effects .ambient-butterfly span{animation-play-state:paused}.scene-visible .scene-effects .ambient-butterfly span{animation-play-state:running}.motion-paused .scene-effects .ambient-butterfly span{animation-play-state:paused!important}
+@media(max-width:750px){.ambient-butterfly{width:18px;height:14px}.ambient-butterfly span{width:9px;height:12px}.ambient-butterfly:after{left:8px;height:8px}}
+@media(prefers-reduced-motion:reduce){.scene-effects .ambient-butterfly,.scene-effects .ambient-butterfly span{animation:none!important}}
+
+/* 8.10: one visible chapter at a time; never transform an entire page. */
+.scene-navigation{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:0 0 20px}.scene-next{justify-content:center;margin:32px 0 0}.scene-leaving{animation:chapter-leave .24s ease-in both;pointer-events:none}.scene-entering{animation:chapter-enter .42s ease-out both}@keyframes chapter-leave{from{opacity:1}to{opacity:0}}@keyframes chapter-enter{from{opacity:0}to{opacity:1}}@media(prefers-reduced-motion:reduce){.scene-leaving,.scene-entering{animation:none!important}}
+
+/* 8.11: a fixed viewport app, not a scrolling document. Only dense chapter contents may scroll. */
+html{height:100%;overflow:hidden;overscroll-behavior:none;scroll-behavior:auto!important}
+body{position:fixed;inset:0;width:100%;height:100%;height:100dvh;margin:0;display:flex;flex-direction:column;overflow:hidden;overscroll-behavior:none}
+body>.masthead{flex:0 0 auto;width:100%;margin:0 auto;padding-top:max(12px,env(safe-area-inset-top));padding-bottom:12px}
+#app{display:flex;flex-direction:column;flex:1 1 0;min-height:0;width:100%;margin:0 auto;padding-bottom:max(8px,env(safe-area-inset-bottom));overflow:hidden}
+#app>footer{flex:0 0 auto;margin-top:0;padding:5px 0;border-top:1px solid var(--line);gap:8px;font-size:.67rem;align-items:center}
+#app>footer p{margin:0;min-width:0;flex:1}
+#app>footer #reset{min-height:36px;font-size:.73rem;max-width:45%;flex:0 0 auto}
+#gateIntro{flex:1 1 0;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;padding-block:clamp(10px,3vh,40px)}
+#gardenJourney{flex:1 1 0;min-height:0;min-width:0;overflow:hidden;position:relative}
+#gardenJourney>section{height:100%;min-height:0;min-width:0;margin:0;padding:16px 5px 22px;scroll-margin:0;border-top:0;outline-offset:-3px}
+#gardenJourney>#nursery,#gardenJourney>#greenhouse,#gardenJourney>#finalGarden{overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-gutter:stable;scroll-padding-block:12px}
+#gardenJourney>#gardenPath,#gardenJourney>#glassEntrance{display:grid;grid-template-rows:auto minmax(0,450px) auto;align-content:center;justify-items:center;gap:clamp(8px,2vh,18px);overflow:hidden;padding:10px 5px 14px}
+#gardenPath .scene-heading,#glassEntrance .scene-heading{margin:0 auto;min-width:0}
+#gardenPath .scene-picture,#glassEntrance .scene-picture{display:flex;align-items:center;justify-content:center;width:100%;min-height:0;max-height:450px;align-self:center;height:100%;margin:0 auto}
+#gardenPath .scene-picture svg,#glassEntrance .scene-picture svg{width:100%;height:100%;max-height:100%;min-height:0;display:block}
+#gardenPath .scene-caption,#glassEntrance .scene-caption{margin:0;min-width:0}
+#finalGarden #gardenClosing{margin:28px 0 0}
+@media(max-width:750px){#app{padding-inline:12px}body>.masthead{padding-inline:12px}#gateIntro{gap:8px;align-content:center}#gateIntro .hero-art svg{max-height:clamp(110px,30dvh,245px)}#gateIntro h1{font-size:clamp(2rem,8vw,3.4rem)}#gateIntro .intro-description{margin:8px auto 14px}#gardenPath .scene-heading h2,#glassEntrance .scene-heading h2{font-size:clamp(1.5rem,6vw,2.25rem)}#gardenPath .scene-heading .kicker,#glassEntrance .scene-heading .kicker{margin-bottom:5px}#gardenPath .scene-heading p:last-child,#glassEntrance .scene-heading p:last-child{font-size:.85rem;line-height:1.4}#app>footer{flex-wrap:nowrap}#app>footer #reset{white-space:normal}}
+/* Extreme short/zoomed viewports: permit chapter-local access rather than clipping controls. */
+@media(max-height:420px){#gardenJourney>#gardenPath,#gardenJourney>#glassEntrance{grid-template-rows:auto minmax(110px,1fr) auto;align-content:start;overflow-y:auto;overscroll-behavior:contain}#gateIntro{align-content:start}}
+
+/* 8.16: screen-wide petal curtain. Ordinary DOM shapes, no SVG filter, canvas,
+   external assets, or continuous animation loop. The opaque veil conceals the swap. */
+.petal-transition{position:fixed;inset:0;z-index:1000;overflow:hidden;pointer-events:auto;touch-action:none;isolation:isolate}
+.petal-veil,.transition-petals{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.petal-veil{background:#f4dbdc;opacity:1}
+.transition-petal{position:absolute;display:block;left:var(--x);top:var(--y);width:clamp(48px,var(--size),180px);aspect-ratio:.76;border-radius:62% 38% 68% 32% / 58% 28% 72% 42%;background:linear-gradient(145deg,#fff2e5 0%,var(--color) 48%,var(--color) 82%);border:1px solid #b7798c30;transform:translate(-50%,-50%) rotate(var(--rot));opacity:1}
+.transition-petal:nth-child(3n){border-radius:48% 52% 64% 36% / 31% 42% 58% 69%;background:linear-gradient(165deg,#fff0e8,var(--color) 58%,#d29bab)}
+.transition-petal:nth-child(4n){width:clamp(65px,23vmin,210px)}
+.petal-transition[data-phase="covering"] .petal-veil{animation:petal-veil-in .54s ease-in-out both}
+.petal-transition[data-phase="covering"] .transition-petal{animation:petal-sweep-in .44s var(--delay) cubic-bezier(.18,.68,.32,1) both}
+.petal-transition[data-phase="revealing"] .petal-veil{animation:petal-veil-out .54s ease-in-out both}
+.petal-transition[data-phase="revealing"] .transition-petal{animation:petal-sweep-out .44s var(--delay) ease-in both}
+@keyframes petal-veil-in{0%,20%{opacity:0}100%{opacity:1}}@keyframes petal-veil-out{0%{opacity:1}100%{opacity:0}}
+@keyframes petal-sweep-in{from{opacity:0;transform:translate(-115vw,-45vh) rotate(calc(var(--rot) - 150deg)) scale(.7)}to{opacity:1;transform:translate(-50%,-50%) rotate(var(--rot)) scale(1)}}
+@keyframes petal-sweep-out{from{opacity:1;transform:translate(-50%,-50%) rotate(var(--rot)) scale(1)}to{opacity:0;transform:translate(110vw,50vh) rotate(calc(var(--rot) + 140deg)) scale(.7)}}
+@media(prefers-reduced-motion:reduce){.petal-transition{display:none!important}}
+
+/* 8.17: the greenhouse entrance is the actual interactive door, not a caption button. */
+#gardenJourney>#glassEntrance{grid-template-rows:auto minmax(0,1fr) auto;align-content:stretch}
+.glass-arrival{display:grid;grid-template-columns:minmax(0,1fr) minmax(135px,210px);align-items:center;gap:clamp(8px,2vw,20px);width:100%;max-width:1060px;min-width:0;min-height:0;height:100%}
+#glassEntrance .glass-arrival>.scene-picture{height:100%;max-height:450px;min-height:0;max-width:850px}
+.glass-guide{display:flex;flex-direction:column;align-items:center;gap:7px;min-width:0}
+.glass-peach{display:block;width:min(100%,115px);flex:none}.glass-peach img{display:block;width:100%;height:auto;max-height:100px;object-fit:contain}
+.glass-speech{background:var(--paper);border:1px solid var(--line);border-radius:13px;padding:10px 12px;min-width:0;color:var(--muted);font-size:.85rem;line-height:1.4}.glass-speech p{margin:0}.glass-speech .glass-speaker{font:italic 1.05rem Georgia,serif;color:#a76a7c;margin:0 0 4px}
+.glass-door-link{cursor:pointer;outline:none}.glass-door-hit{pointer-events:all}.glass-door-link:hover .glass-door-hit,.glass-door-link:focus-visible .glass-door-hit{stroke:#a76a7c;stroke-dasharray:5 3}.glass-door-link:focus-visible .glass-door-hit{stroke-width:4}
+#glassDoorLeft,#glassDoorRight{transition:transform .36s ease-in-out}.glass-door-opening #glassDoorLeft{transform:translateX(-38px)}.glass-door-opening #glassDoorRight{transform:translateX(38px)}
+@media(max-width:750px){.glass-arrival{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:8px}.glass-guide{flex-direction:row;justify-content:center;gap:8px}.glass-peach{width:clamp(55px,17vw,80px)}.glass-peach img{max-height:68px}.glass-speech{font-size:.78rem;padding:7px 10px;max-width:290px}.glass-speech .glass-speaker{font-size:.96rem}}
+@media(max-height:420px){#gardenJourney>#glassEntrance{grid-template-rows:auto minmax(190px,1fr) auto;align-content:start}.glass-arrival{min-height:190px}}
+@media(prefers-reduced-motion:reduce){.glass-peach{display:none}#glassDoorLeft,#glassDoorRight{transition:none}}
+
+/* 8.18: centered gift-facing navbar; no prototype label or privacy footer. */
+body>.masthead#gardenNavbar{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:0;justify-items:center;min-height:58px}
+.navbar-brand{grid-column:2;display:flex;align-items:center;justify-content:center;gap:7px;max-width:100%;min-width:0;text-align:center;font:1.12rem Georgia,serif;line-height:1.25;overflow-wrap:anywhere}
+.navbar-brand .monogram{flex:none}.navbar-reset{grid-column:3;width:44px;min-height:44px;padding:0;border:0;background:transparent;color:var(--muted);opacity:.75}.navbar-reset:hover{opacity:1}.navbar-reset:disabled{opacity:.35}
+@media(max-width:360px){.navbar-brand{font-size:1rem;gap:4px}}
