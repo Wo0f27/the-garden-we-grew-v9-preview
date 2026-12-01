@@ -150,7 +150,7 @@ let studioPanel="flowers",flowerFilter="all";
 const studioPanels=["flowers","arrange","materials","foliage","accessories","keepsakes"];
 function showStudioPanel(id){
  if(!studioPanels.includes(id))return;
- studioPanel=id;if(studioReady){setPanelSize(el("studioShell").dataset.panelSize==="collapsed"?"balanced":el("studioShell").dataset.panelSize);el("studioWorkspace").scrollTop=0;}
+ studioPanel=id;if(studioReady){try{localStorage.setItem(KEY+"-studio-ui",id);}catch{}setPanelSize(el("studioShell").dataset.panelSize==="collapsed"?"balanced":el("studioShell").dataset.panelSize);el("studioWorkspace").scrollTop=0;}
  for(const name of studioPanels){
   el("studio-"+name).hidden=name!==id;
   el("studio-tab-"+name).setAttribute("aria-pressed",String(name===id));
@@ -182,7 +182,7 @@ function initStudio(){
   const b=node("button","secondary flower-filter",label);b.type="button";b.dataset.flowerFilter=value;b.setAttribute("aria-pressed",String(value===flowerFilter));filters.append(b);
  }
  filters.addEventListener("click",e=>{const b=e.target.closest("button[data-flower-filter]");if(!b)return;flowerFilter=b.dataset.flowerFilter;filterFlowerTray();});
- showStudioPanel("flowers");
+ let previous="flowers";try{const stored=localStorage.getItem(KEY+"-studio-ui");if(studioPanels.includes(stored))previous=stored;}catch{}showStudioPanel(previous);
 }
 // V9.12 experimental UI; underlying state and artwork are unchanged.
 const studioVisuals={arrangementStyle:"arrangement",paperStyle:"paperStyle",ribbonStyle:"ribbonStyle",ribbonMaterial:"ribbonMaterial",accessoryCard:"card",accessoryTag:"tag",accessoryTrim:"trim",accessoryPearls:"pearls",accessoryFillers:"fillers"};
@@ -192,7 +192,7 @@ function sampleState(count=6){
  s.wrapped=true;s.wrap="blush";s.ribbon="rose";s.greenery=false;return s;
 }
 function sampleImage(id,value){
- const s=sampleState(),key=studioVisuals[id];let crop="20 75 360 330";
+ const s=sampleState(id==="arrangementStyle"?6:1),key=studioVisuals[id];let crop="20 75 360 330";
  if(id.startsWith("accessory")){
   const a=M.freshAccessories();a[key]=key==="pearls"?Number(value):value;
   if(key==="card")a.cardText="A little note";if(key==="tag")a.tagText="For you";if(key==="fillers"){a.fillerCount=3;s.wrapped=false;crop="35 100 330 245";}
@@ -246,7 +246,7 @@ function initStudioPolish(){
  slider.addEventListener("input",()=>zoom(slider.value));el("zoomIn").addEventListener("click",()=>zoom(inspectScale+.25));el("zoomOut").addEventListener("click",()=>zoom(inspectScale-.25));
  const points=new Map();let pinch=null;
  viewport.addEventListener("pointerdown",e=>{if(e.pointerType!=="touch")return;points.set(e.pointerId,[e.clientX,e.clientY]);if(points.size===2){const [a,b]=[...points.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1]),scale:inspectScale};}try{viewport.setPointerCapture(e.pointerId);}catch{}});
- viewport.addEventListener("pointermove",e=>{if(!points.has(e.pointerId))return;points.set(e.pointerId,[e.clientX,e.clientY]);if(pinch&&points.size===2){const [a,b]=[...points.values()];zoom(pinch.scale*Math.hypot(a[0]-b[0],a[1]-b[1])/Math.max(1,pinch.d));}});
+ viewport.addEventListener("pointermove",e=>{if(!points.has(e.pointerId))return;const old=points.get(e.pointerId);points.set(e.pointerId,[e.clientX,e.clientY]);if(pinch&&points.size===2){const [a,b]=[...points.values()];zoom(pinch.scale*Math.hypot(a[0]-b[0],a[1]-b[1])/Math.max(1,pinch.d));}else if(points.size===1){viewport.scrollLeft+=old[0]-e.clientX;viewport.scrollTop+=old[1]-e.clientY;}});
  for(const event of ["pointerup","pointercancel","lostpointercapture"])viewport.addEventListener(event,e=>{points.delete(e.pointerId);pinch=null;});
  el("inspectBouquet").addEventListener("click",()=>{cancelDrag(true);image.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(M.bouquetSvg(state,copy.brand));zoom(1);dialog.showModal();viewport.scrollTop=viewport.scrollLeft=0;});
  el("closeInspect").addEventListener("click",()=>dialog.close());dialog.addEventListener("close",()=>{points.clear();pinch=null;image.removeAttribute("src");});

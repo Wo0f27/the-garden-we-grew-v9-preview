@@ -63,7 +63,7 @@ def journey(browser,name,width,height,mobile=False,reduce="reduce"):
     page.route(PEACH_GIF,lambda route:route.fulfill(status=200,content_type="image/gif",body=PEACH_FIXTURE))
     page.goto(url,wait_until="networkidle")
     expect(page.locator("#app")).to_be_visible()
-    expect(page.locator(".preview-mark")).to_have_text("V9.12 preview")
+    expect(page.locator(".preview-mark")).to_have_text("V9.12.1 preview")
     expect(page.locator("select[data-color-id],select#wrap,select#ribbon")).to_have_count(0)
     expect(page.locator(".edition")).to_have_count(0)
     expect(page.locator("#app footer")).to_have_count(0)
@@ -664,6 +664,46 @@ def release_storage_review(browser):
         context.close()
     print("V9.11 corrupt/future save preservation PASS.",flush=True)
 
+def creative_studio_review(browser):
+    context=browser.new_context(viewport={"width":390,"height":844},is_mobile=True,has_touch=True,reduced_motion="reduce")
+    page=context.new_page();errors=[]
+    page.on("pageerror",lambda e:errors.append(str(e)))
+    page.goto(url,wait_until="networkidle");expect(page.locator("#app")).to_be_visible()
+    click(page,"#openGate");go(page,"gardenPath","nursery");plant(page,"rose")
+    go(page,"nursery","glassEntrance");click(page,"#glassDoor");studio(page,"flowers")
+    click(page,'#flowerTray button[data-id="rose"][data-action="add"]')
+    click(page,'#flowerTray button[data-id="rose"][data-action="add"]')
+    assert saved(page)["bouquet"]==["rose","rose~2"]
+    click(page,'#flowerTray button[data-id="rose"][data-action="minusSpecies"]')
+    assert saved(page)["bouquet"]==["rose"]
+    click(page,"#undoBouquet");assert saved(page)["bouquet"]==["rose","rose~2"]
+    click(page,'button[data-panel-size="expanded"]')
+    expect(page.locator("#studioShell")).to_have_attribute("data-panel-size","expanded")
+    expect(page.locator("#studioNav")).to_be_in_viewport()
+    click(page,'button[data-panel-size="balanced"]')
+    studio(page,"materials")
+    expect(page.locator("#paperStyleCards button")).to_have_count(7)
+    click(page,'#paperStyleCards button[data-option-value="gingham"]')
+    assert saved(page)["paperStyle"]=="gingham"
+    expect(page.locator('#paperStyleCards button[data-option-value="gingham"]')).to_have_attribute("aria-pressed","true")
+    studio(page,"accessories")
+    click(page,'#accessoryCardCards button[data-option-value="ivory"]')
+    page.locator("#accessoryCardText").fill("A draft only")
+    expect(page.locator("#bouquetArt .bouquet-message-card")).to_be_visible()
+    assert saved(page)["accessories"]["card"]=="none"
+    studio(page,"materials")
+    expect(page.locator("#bouquetArt .bouquet-message-card")).to_have_count(0)
+    before=saved(page)
+    page.reload(wait_until="networkidle");expect(page.locator("#app")).to_be_visible()
+    click(page,"#openGate");go(page,"gardenPath","nursery");go(page,"nursery","glassEntrance");click(page,"#glassDoor")
+    expect(page.locator("#studio-materials")).to_be_visible()
+    assert saved(page)==before
+    page.locator("#greenhouse").screenshot(path=str(OUT/"v9-creative-studio-mobile.png"),animations="disabled")
+    click(page,"#inspectBouquet");click(page,"#zoomIn");expect(page.locator("#inspectZoomValue")).to_have_text("125%");click(page,"#zoomOut");expect(page.locator("#inspectZoomValue")).to_have_text("100%");click(page,"#closeInspect")
+    fit(page);assert not errors,errors
+    context.close()
+    print("V9.12 creative studio: quantity undo, panel sizing, visual selection, draft isolation, tool persistence and zoom PASS.",flush=True)
+
 try:
     with sync_playwright() as p:
         chrome=os.environ.get("GARDEN_QA_CHROME")
@@ -679,6 +719,7 @@ try:
         gallery_review(browser)
         atmosphere_review(browser)
         release_storage_review(browser)
+        creative_studio_review(browser)
         browser.close()
     print("Browser QA PASS; screenshots and exports:",OUT,flush=True)
 finally:
