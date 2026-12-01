@@ -63,7 +63,7 @@ def journey(browser,name,width,height,mobile=False,reduce="reduce"):
     page.route(PEACH_GIF,lambda route:route.fulfill(status=200,content_type="image/gif",body=PEACH_FIXTURE))
     page.goto(url,wait_until="networkidle")
     expect(page.locator("#app")).to_be_visible()
-    expect(page.locator(".preview-mark")).to_have_text("V9.12.2 preview")
+    expect(page.locator(".preview-mark")).to_have_text("V9.13 preview")
     expect(page.locator("select[data-color-id],select#wrap,select#ribbon")).to_have_count(0)
     expect(page.locator(".edition")).to_have_count(0)
     expect(page.locator("#app footer")).to_have_count(0)
@@ -725,7 +725,7 @@ def compact_canvas_review(browser):
             page.locator("#greenhouse").screenshot(path=str(OUT/("v9-compact-"+mode+"-"+tool+".png")),animations="disabled")
             print(json.dumps({"viewport":[400,667],"mode":mode,"tool":tool,"canvas_height":measured["height"],"controls_height":page.locator("#studioWorkspace").bounding_box()["height"]}),flush=True)
     context.close()
-    print("V9.12.2 compact viewport canvas minimums PASS.",flush=True)
+    print("V9.13 compact viewport canvas minimums PASS.",flush=True)
 
 try:
     with sync_playwright() as p:

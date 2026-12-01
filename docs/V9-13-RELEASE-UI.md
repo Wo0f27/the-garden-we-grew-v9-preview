@@ -1,0 +1,3 @@
+# V9.13 — Final compact-screen correction and release integration
+
+Owner approved after confirming V9.12.2 improved preview. Prior regression run 46612051211 passed five ordinary journeys and creative-studio review but compact test failed (170px vs required 175px Balanced at 400×667). Raise reserved workbench minimum 248→266px Balanced, 218→236px More Tools, retain all original canvas and controls thresholds and five-tool coverage. No model changes. Production integration is a separate candidate, not deployment. Final CI and manual review remain required. Direct selection and coordinated presets remain deferred.
