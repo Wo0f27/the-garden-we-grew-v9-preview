@@ -100,7 +100,7 @@ function renderPositionControls(){
  const preset=el("arrangementStyle");preset.value=state.arrangement;preset.disabled=!state.bouquet.length||state.wrapped;
  const select=el("positionFlower");select.replaceChildren();for(const item of items){const o=node("option","",itemName(item));o.value=item.id;select.append(o);}select.value=selectedFlower||"";select.disabled=!selectedFlower||state.wrapped;
  const editable=!!selectedFlower&&!state.wrapped;
- const button=el("editPosition");button.disabled=!editable;button.setAttribute("aria-pressed",String(editMode));button.textContent=editMode?copy.finishPosition:positionScope==="foliage"?copy.editFoliage:copy.editPosition;
+ const button=el("editPosition");button.disabled=!editable;button.setAttribute("aria-pressed",String(editMode));button.textContent=editMode?copy.finishPosition:positionScope==="foliage"?copy.editFoliage:copy.editPosition;button.setAttribute("aria-label",button.textContent);button.title=button.textContent;
  el("positionHint").textContent=!selectedFlower?copy.positionEmpty:state.wrapped?copy.positionWrapped:editMode?(positionScope==="foliage"?copy.foliagePositionActive:copy.positionActive):copy.positionHint;
  const item=selectedItem(),fol=positionScope==="foliage",limits=fol?{minAngle:-58,maxAngle:58,minScale:1,maxScale:1.45}:M.placementLimits(state.arrangement,item?.angle),positions=fol?state.foliagePlacements:state.placements;
  el("positionTargetLabel").textContent=fol?copy.positionFoliage:copy.positionFlower;el("resetFlower").textContent=fol?copy.resetFoliage:copy.resetFlower;
@@ -250,6 +250,7 @@ function initStudioPolish(){
  for(const event of ["pointerup","pointercancel","lostpointercapture"])viewport.addEventListener(event,e=>{points.delete(e.pointerId);pinch=null;});
  el("inspectBouquet").addEventListener("click",()=>{cancelDrag(true);image.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(M.bouquetSvg(state,copy.brand));zoom(1);dialog.showModal();viewport.scrollTop=viewport.scrollLeft=0;});
  el("closeInspect").addEventListener("click",()=>dialog.close());dialog.addEventListener("close",()=>{points.clear();pinch=null;image.removeAttribute("src");});
+ for(const id of ["bouquetHelp","inspectBouquet","undoBouquet","redoBouquet"]){const b=el(id);b.setAttribute("aria-label",b.textContent);b.title=b.textContent;}
  studioReady=true;syncVisuals();setPanelSize("balanced");
 }
 function trayGroup(tray,label){

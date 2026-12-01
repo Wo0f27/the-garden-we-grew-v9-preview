@@ -63,7 +63,7 @@ def journey(browser,name,width,height,mobile=False,reduce="reduce"):
     page.route(PEACH_GIF,lambda route:route.fulfill(status=200,content_type="image/gif",body=PEACH_FIXTURE))
     page.goto(url,wait_until="networkidle")
     expect(page.locator("#app")).to_be_visible()
-    expect(page.locator(".preview-mark")).to_have_text("V9.12.1 preview")
+    expect(page.locator(".preview-mark")).to_have_text("V9.12.2 preview")
     expect(page.locator("select[data-color-id],select#wrap,select#ribbon")).to_have_count(0)
     expect(page.locator(".edition")).to_have_count(0)
     expect(page.locator("#app footer")).to_have_count(0)
@@ -704,6 +704,29 @@ def creative_studio_review(browser):
     context.close()
     print("V9.12 creative studio: quantity undo, panel sizing, visual selection, draft isolation, tool persistence and zoom PASS.",flush=True)
 
+def compact_canvas_review(browser):
+    context=browser.new_context(viewport={"width":400,"height":667},is_mobile=True,has_touch=True,reduced_motion="reduce")
+    page=context.new_page()
+    page.goto(url,wait_until="networkidle");expect(page.locator("#app")).to_be_visible()
+    page.evaluate("""()=>{const M=GardenModel,s=M.fresh();for(const id of M.originalSpecies){M.plant(s,id);for(let i=0;i<4;i++)M.water(s,id);M.add(s,id);}M.setWrapped(s,true);localStorage.setItem('the-garden-we-grew-v9-preview',JSON.stringify(s));}""")
+    page.reload(wait_until="networkidle");expect(page.locator("#app")).to_be_visible()
+    click(page,"#openGate");go(page,"gardenPath","nursery");go(page,"nursery","glassEntrance");click(page,"#glassDoor")
+    for mode,minimum in [("balanced",175),("expanded",145)]:
+        click(page,'button[data-panel-size="'+mode+'"]')
+        for tool in ["flowers","arrange","materials","foliage","accessories"]:
+            studio(page,tool)
+            measured=page.locator("#bouquetArt svg").bounding_box()
+            room=page.locator(".florist-room").bounding_box()
+            assert measured and room and measured["height"]>=minimum,(mode,tool,measured,room)
+            expect(page.locator("#bouquetArt")).to_be_in_viewport(ratio=0.9)
+            expect(page.locator("#studioNav")).to_be_in_viewport()
+            assert page.locator(".workbench-actions").evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+            assert page.locator("#studioWorkspace").bounding_box()["height"]>=80
+            page.locator("#greenhouse").screenshot(path=str(OUT/("v9-compact-"+mode+"-"+tool+".png")),animations="disabled")
+            print(json.dumps({"viewport":[400,667],"mode":mode,"tool":tool,"canvas_height":measured["height"],"controls_height":page.locator("#studioWorkspace").bounding_box()["height"]}),flush=True)
+    context.close()
+    print("V9.12.2 compact viewport canvas minimums PASS.",flush=True)
+
 try:
     with sync_playwright() as p:
         chrome=os.environ.get("GARDEN_QA_CHROME")
@@ -720,6 +743,7 @@ try:
         atmosphere_review(browser)
         release_storage_review(browser)
         creative_studio_review(browser)
+        compact_canvas_review(browser)
         browser.close()
     print("Browser QA PASS; screenshots and exports:",OUT,flush=True)
 finally:
