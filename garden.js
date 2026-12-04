@@ -7,9 +7,26 @@ let paperPreview=false,editMode=false,selectedFlower=null,drag=null,undoStack=[]
 function clearNotice(){clearTimeout(noticeTimer);el("notice").textContent="";}
 function format(template,values){return template.replace(/\{([a-zA-Z]+)\}/g,(match,key)=>Object.hasOwn(values,key)?String(values[key]):match);}
 function tell(message){clearNotice();el("notice").textContent=message;noticeTimer=setTimeout(clearNotice,3500);}
-function persist(){
+// Keep collection changes made in another tab, without replacing this tab's workbench.
+let collectionDiskRaw=null;
+function refreshCollectionFromDisk(){
+ const raw=localStorage.getItem(KEY);
+ if(raw===collectionDiskRaw)return false;
+ const parsed=decodeGardenSave(raw);
+ // A removed key is not permission to silently discard an in-memory collection.
+ if(!parsed){if(collectionDiskRaw!==null)throw Error("Garden storage removed");return false;}
+ const next=M.normalize({...M.fresh(),collection:parsed.collection}).collection;
+ collectionDiskRaw=raw;
+ if(JSON.stringify(next)===JSON.stringify(state.collection))return false;
+ state.collection=next;return true;
+}
+function persist(collectionEdit=false){
  if(storageBlocked){tell(copy.storageReadOnly);return false;}
- try{localStorage.setItem(KEY,JSON.stringify(state));storageOK=true;return true;}catch{storageOK=false;tell(copy.saveFailed);return false;}
+ try{
+  if(!collectionEdit)refreshCollectionFromDisk();
+  else if(localStorage.getItem(KEY)!==collectionDiskRaw)throw Error("Collection changed in another tab");
+  const raw=JSON.stringify(collectionEdit&&collectionDiskRaw!==null?{...decodeGardenSave(collectionDiskRaw),collection:state.collection}:state);localStorage.setItem(KEY,raw);collectionDiskRaw=raw;storageOK=true;return true;
+ }catch{storageOK=false;tell(copy.saveFailed);return false;}
 }
 function decodeGardenSave(raw){
  if(raw===null)return null;
@@ -21,7 +38,7 @@ function loadGarden(){
  try{
   const current=localStorage.getItem(KEY);
   const input=decodeGardenSave(current);
-  state=M.normalize(input);
+  state=M.normalize(input);collectionDiskRaw=current;
   if(current!==JSON.stringify(state))persist();
  }catch{
   storageBlocked=true;storageOK=false;state=M.fresh();
@@ -293,7 +310,7 @@ function render(focus){
  el("wrapStatus").textContent=!state.bouquet.length?copy.wrapEmpty:state.wrapped?copy.wrapReady:copy.wrapWaiting;
  el("bouquetCount").textContent=state.bouquet.length?format(copy.bouquetCount,{count:state.bouquet.length,max:M.MAX_STEMS}):copy.emptyBouquet;
  el("openCollection").textContent=format(copy.collectionOpenCount,{count:state.collection.length});
- syncMaterialColors();syncAccessories();el("greenery").checked=state.greenery;el("svg").disabled=!state.bouquet.length;el("png").disabled=pngBusy||!state.bouquet.length;el("inspectBouquet").disabled=!state.bouquet.length;syncDirectSave();el("directSaveStatus").hidden=true;syncVisuals();
+ syncMaterialColors();syncAccessories();el("greenery").checked=state.greenery;el("svg").disabled=pngBusy||!state.bouquet.length;el("png").disabled=pngBusy||!state.bouquet.length;el("inspectBouquet").disabled=!state.bouquet.length;syncDirectSave();el("directSaveStatus").hidden=true;syncVisuals();
  if(focus?.id){const scope=focus.scope?el(focus.scope):root,list=[...scope.querySelectorAll("button[data-id]")].filter(b=>!b.closest("[hidden]")),target=list.find(b=>b.dataset.id===focus.id&&b.dataset.action===focus.action&&!b.disabled)||list.find(b=>b.dataset.id===focus.id&&!b.disabled)||list.find(b=>!b.disabled);(target||(focus.scope==="flowerTray"?el("positionFlower"):null))?.focus({preventScroll:true});}
 }
 function swatch(value,label,hex,selected,context){
@@ -342,61 +359,103 @@ function act(e){const b=e.target.closest("button[data-action]");if(!b||b.disable
  if(action==="up"||action==="down")changed=M.move(state,id,action==="up"?-1:1);
  if(changed){if(["add","remove","up","down","minusSpecies"].includes(action)){paperPreview=false;record(before);}const fromTray=!!b.closest("#flowerTray");persist();render({id,action,scope:fromTray?"flowerTray":"plants"});if(storageOK){if(action==="water")tell(format(copy.waterNotice,{flower:copy.flowers[id].name,stage:copy.stages[state.plants[id].stage]}));else if(action==="add")tell(format(copy.addNotice,{flower:copy.flowers[id].name}));}}
 }
-function download(blob,filename){const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
-function svgBlob(source=state){return new Blob([M.bouquetSvg(source,copy.brand)],{type:"image/svg+xml;charset=utf-8"});}
-function saveSvg(source=state,filename="our-garden-bouquet"){if(source.bouquet.length)download(svgBlob(source),filename+".svg");}
+function download(blob,filename){const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=filename;document.body.append(a);try{a.click();}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}}
 const mobileSave=()=>navigator.userAgentData?.mobile===true||/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||matchMedia("(pointer: coarse)").matches||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
-let exportFile=null,exportGeneration=0;
-function showSaveDialog(){
- const dialog=el("saveImageDialog");exportFile=null;
- const img=el("savedBouquetImage"),link=el("downloadBouquetImage");
- img.hidden=true;img.removeAttribute("src");link.hidden=true;link.removeAttribute("href");el("shareBouquetImage").hidden=true;el("saveImageStatus").textContent=copy.imagePreparing;
- if(!dialog.open)dialog.showModal();dialog.scrollTop=0;
+let exportFile=null,exportUrl=null,exportGeneration=0;
+function clearExport(){
+ exportFile=null;
+ if(exportUrl){const old=exportUrl;exportUrl=null;setTimeout(()=>URL.revokeObjectURL(old),60000);}
+ el("savedBouquetImage").onerror=null;el("savedBouquetImage").removeAttribute("src");el("downloadBouquetImage").removeAttribute("href");el("openBouquetImage").removeAttribute("href");
 }
-function fileFromData(data,filename){
- const split=data.indexOf(","),type=data.slice(5,split).split(";")[0],raw=data.slice(split+1);
- const bytes=data.slice(0,split).includes(";base64")?Uint8Array.from(atob(raw),c=>c.charCodeAt(0)):new TextEncoder().encode(decodeURIComponent(raw));
- return new File([bytes],filename,{type});
+function showSaveDialog(){
+ const dialog=el("saveImageDialog");clearExport();
+ for(const id of ["savedBouquetImage","downloadBouquetImage","openBouquetImage","shareBouquetImage"])el(id).hidden=true;
+ el("saveImageStatus").textContent=copy.imagePreparing;
+ if(!dialog.open)dialog.showModal();dialog.scrollTop=0;
 }
 function shareSupported(file){
  try{return !!file&&typeof navigator.share==="function"&&typeof navigator.canShare==="function"&&navigator.canShare({files:[file]});}catch{return false;}
 }
-function showExport(data,filename,isPng){
- const img=el("savedBouquetImage"),link=el("downloadBouquetImage");
- img.src=data;img.hidden=false;link.href=data;link.download=filename;link.textContent=isPng?copy.downloadImage:copy.downloadSvgImage;link.hidden=false;
- try{exportFile=fileFromData(data,filename);}catch{exportFile=null;}
- el("shareBouquetImage").hidden=!shareSupported(exportFile);
- el("saveImageStatus").textContent=isPng?"":copy.imageSvgFallback;
+function showExport(blob,filename,message=""){
+ const img=el("savedBouquetImage"),link=el("downloadBouquetImage"),open=el("openBouquetImage");
+ clearExport();exportUrl=URL.createObjectURL(blob);img.src=exportUrl;img.hidden=false;
+ link.href=exportUrl;link.download=filename;link.textContent=blob.type==="image/png"?copy.downloadImage:copy.downloadSvgImage;link.hidden=false;
+ open.href=exportUrl;open.hidden=false;
+ try{exportFile=new File([blob],filename,{type:blob.type});}catch{exportFile=null;}
+ el("shareBouquetImage").hidden=!shareSupported(exportFile);el("saveImageStatus").textContent=message;
+ // A few WebViews cannot display object URLs. Keep the download link and use a
+ // data URL only if the preview actually fails, avoiding normal base64 overhead.
+ const generation=exportGeneration;
+ img.onerror=()=>{img.onerror=null;const reader=new FileReader();reader.onload=()=>{if(generation===exportGeneration&&el("saveImageDialog").open)img.src=String(reader.result);};reader.readAsDataURL(blob);};
 }
 async function shareExport(){
  if(!shareSupported(exportFile))return;
- // This call happens directly in a fresh tap, after conversion has finished.
  try{await navigator.share({files:[exportFile],title:copy.brand});}
- catch(err){if(err?.name!=="AbortError")el("saveImageStatus").textContent=copy.imageShareFailed;}
+ catch(err){if(err?.name!=="AbortError"&&el("saveImageDialog").open)el("saveImageStatus").textContent=copy.imageShareFailed;}
+}
+function setExportBusy(value){
+ pngBusy=value;for(const id of ["png","svg"])el(id).disabled=value||!state.bouquet.length;
+ for(const id of ["collectionPng","collectionSvg"])el(id).disabled=value||!selectedCollection();
 }
 function closeSaveDialog(){
- exportGeneration++;exportFile=null;el("savedBouquetImage").removeAttribute("src");el("downloadBouquetImage").removeAttribute("href");
+ if(el("saveImageDialog").open)return;
+ exportGeneration++;clearExport();setExportBusy(false);
+}
+function committedSource(source){
+ if(source!==state)return true;
+ cancelDrag(true);
+ if((!state.wrapped&&paperPreview&&!editMode)||(accessoryDraft&&accessorySignature===JSON.stringify(M.normalizeAccessories(state.accessories))))return confirm(copy.saveCommittedWarning);
+ return true;
+}
+function saveSvg(source=state,filename="our-garden-bouquet"){
+ if(!source.bouquet.length||pngBusy||!committedSource(source))return;
+ try{
+  const blob=new Blob([M.bouquetSvg(source,copy.brand)],{type:"image/svg+xml"});
+  if(mobileSave()){++exportGeneration;showSaveDialog();showExport(blob,filename+".svg",copy.imageSvgNote);}
+  else download(blob,filename+".svg");
+ }catch{tell(copy.imageFailed);}
+}
+function decodeSvg(url){
+ return new Promise((ok,no)=>{const img=new Image();const finish=(err)=>{clearTimeout(timer);img.onload=img.onerror=null;err?no(err):ok(img);};
+ const timer=setTimeout(()=>finish(Error("Image decode timed out")),10000);
+ img.onload=()=>finish();img.onerror=()=>finish(Error("Image decode failed"));img.src=url;});
+}
+function encodePng(img,width,height){
+ const canvas=document.createElement("canvas");canvas.width=width;canvas.height=height;
+ return new Promise((ok,no)=>{
+  let timer;
+  const finish=(blob,err)=>{clearTimeout(timer);canvas.width=canvas.height=0;err||!blob||blob.type!=="image/png"||blob.size<100?no(err||Error("PNG unavailable")):ok(blob);};
+  try{
+   const ctx=canvas.getContext("2d");if(!ctx)throw Error("Canvas unavailable");ctx.drawImage(img,0,0,width,height);
+   timer=setTimeout(()=>finish(null,Error("PNG encoding timed out")),10000);
+   if(typeof canvas.toBlob==="function")canvas.toBlob(blob=>finish(blob),"image/png");
+   else {const data=canvas.toDataURL("image/png");if(!data.startsWith("data:image/png;base64,"))throw Error("PNG unavailable");const raw=atob(data.split(",")[1]);finish(new Blob([Uint8Array.from(raw,c=>c.charCodeAt(0))],{type:"image/png"}));}
+  }catch(err){finish(null,err);}
+ });
 }
 async function savePng(source=state,filename="our-garden-bouquet"){
- if(!source.bouquet.length||pngBusy)return;
- pngBusy=true;const b=el("png"),mobile=mobileSave(),generation=++exportGeneration;b.disabled=true;
- // A self-contained SVG data URL avoids mobile WebView blob-image decoding failures.
- const svgData="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(M.bouquetSvg(source,copy.brand));
- if(mobile)showSaveDialog();
+ if(!source.bouquet.length||pngBusy||!committedSource(source))return;
+ const mobile=mobileSave(),generation=++exportGeneration;let svg=null,decodeUrl=null;
+ setExportBusy(true);
  try{
-  const img=new Image();
-  await new Promise((ok,no)=>{const timer=setTimeout(()=>no(Error("Image decode timed out")),8000);img.onload=()=>{clearTimeout(timer);ok();};img.onerror=()=>{clearTimeout(timer);no(Error("Image decode failed"));};img.src=svgData;});
-  const canvas=document.createElement("canvas");canvas.width=1200;canvas.height=1320;const ctx=canvas.getContext("2d");
-  if(!ctx)throw Error("Canvas unavailable");ctx.drawImage(img,0,0,1200,1320);
-  const data=canvas.toDataURL("image/png");if(!data.startsWith("data:image/png;base64,")||data.length<100)throw Error("PNG unavailable");
+  if(mobile)showSaveDialog();
+  const markup=M.bouquetSvg(source,copy.brand);svg=new Blob([markup],{type:"image/svg+xml"});
+  decodeUrl=URL.createObjectURL(svg);
+  let img;try{img=await decodeSvg(decodeUrl);}catch{if(generation!==exportGeneration)return;img=await decodeSvg("data:image/svg+xml;charset=utf-8,"+encodeURIComponent(markup));}
   if(generation!==exportGeneration)return;
-  if(mobile){showExport(data,filename+".png",true);}
-  else{download(fileFromData(data,filename+".png"),filename+".png");tell(copy.exportReady);}
+  let png,small=false;
+  try{png=await encodePng(img,1200,1320);}catch{if(generation!==exportGeneration)return;small=true;png=await encodePng(img,800,880);}
+  if(generation!==exportGeneration)return;
+  if(mobile){showExport(png,filename+".png",small?copy.imageSmaller:"");}
+  else{download(png,filename+".png");tell(small?copy.imageSmaller:copy.exportReady);}
  }catch{
   if(generation!==exportGeneration)return;
-  if(!mobile)showSaveDialog();
-  showExport(svgData,filename+".svg",false);
- }finally{pngBusy=false;b.disabled=!state.bouquet.length;}
+  try{
+   if(!el("saveImageDialog").open)showSaveDialog();
+   if(svg)showExport(svg,filename+".svg",copy.imageSvgFallback);
+   else el("saveImageStatus").textContent=copy.imageFailed;
+  }catch{tell(copy.imageFailed);}
+ }finally{if(decodeUrl)URL.revokeObjectURL(decodeUrl);if(generation===exportGeneration)setExportBusy(false);}
 }
 let collectionSelection=null,collectionGallerySignature="";
 const GALLERY_PAGE_SIZE=6;
@@ -410,7 +469,7 @@ function renderCollection(){
  if(signature!==collectionGallerySignature){collectionGallerySignature=signature;gallery.replaceChildren();
   for(const item of items){
    const b=node("button","collection-card");b.type="button";b.dataset.collectionId=item.id;
-   const thumb=node("img","collection-thumb");thumb.alt="";thumb.width=400;thumb.height=440;thumb.decoding="async";
+   const thumb=node("img","collection-thumb");thumb.alt="";thumb.width=400;thumb.height=440;thumb.decoding="async";thumb.loading="lazy";
    thumb.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(M.bouquetSvg(M.collectionState(item.snapshot),copy.brand));
    const name=node("strong","collection-card-name",item.name),detail=node("span","collection-card-detail",format(copy.collectionDetails,{count:item.snapshot.bouquet.length}));
    const marker=node("span","collection-card-marker",copy.collectionSelected);marker.setAttribute("aria-hidden","true");
@@ -430,7 +489,7 @@ function renderCollection(){
   el("collectionDetails").textContent=format(copy.collectionDetails,{count:selected.snapshot.bouquet.length});
  }else{img.removeAttribute("src");el("collectionDetails").textContent=copy.collectionEmpty;}
  el("collectionSave").disabled=!state.bouquet.length||state.collection.length>=M.MAX_COLLECTION;
- for(const id of ["collectionRename","collectionDelete","collectionPng","collectionSvg"])el(id).disabled=!selected;
+ for(const id of ["collectionRename","collectionDelete","collectionPng","collectionSvg"])el(id).disabled=!selected||(["collectionPng","collectionSvg"].includes(id)&&pngBusy);
  el("collectionDuplicate").disabled=!selected||state.collection.length>=M.MAX_COLLECTION;
  el("collectionRestore").disabled=!selected||!M.canRestoreCollection(state,collectionSelection);
  el("collectionRestoreHint").textContent=selected&&!M.canRestoreCollection(state,collectionSelection)?copy.collectionGrowFirst:"";
@@ -439,27 +498,42 @@ function syncDirectSave(){
  el("saveBouquetDirect").disabled=!state.bouquet.length||state.collection.length>=M.MAX_COLLECTION;
  el("directSaveHint").textContent=state.collection.length>=M.MAX_COLLECTION?copy.saveBouquetFull:copy.saveBouquetHint;
 }
-function collectionChange(change,success,status=collectionStatus){
+function refreshCollectionUI(){
+ el("openCollection").textContent=format(copy.collectionOpenCount,{count:state.collection.length});syncDirectSave();
+ if(el("collectionDialog").open)renderCollection();
+}
+function refreshCollection(){
+ if(storageBlocked)return false;
+ try{const changed=refreshCollectionFromDisk();if(changed)refreshCollectionUI();return changed;}catch{storageOK=false;return false;}
+}
+function collectionChange(change,success,status=collectionStatus,adding=false){
+ if(refreshCollection()&&!adding){status(copy.collectionChanged);return false;}
  const before=JSON.parse(JSON.stringify(state.collection)),previous=collectionSelection,result=change();
  if(!result){status(copy.collectionInvalid);return false;}
  if(typeof result==="string")collectionSelection=result;
- if(!persist()){state.collection=before;collectionSelection=previous;renderCollection();status(copy.collectionStorageFailed);return false;}
- renderCollection();el("openCollection").textContent=format(copy.collectionOpenCount,{count:state.collection.length});syncDirectSave();status(success);return true;
+ if(!persist(true)){state.collection=before;collectionSelection=previous;refreshCollection();refreshCollectionUI();status(copy.collectionStorageFailed);return false;}
+ status(success);refreshCollectionUI();return true;
 }
 function initCollection(){
  const dialog=el("collectionDialog");
- el("openCollection").addEventListener("click",()=>{cancelDrag(true);collectionStatus("");renderCollection();if(!dialog.open)dialog.showModal();});
+ el("openCollection").addEventListener("click",()=>{cancelDrag(true);refreshCollection();collectionStatus("");el("collectionNewStatus").textContent="";if(!dialog.open)dialog.showModal();renderCollection();});
  el("closeCollection").addEventListener("click",()=>dialog.close());
  el("collectionGallery").addEventListener("click",e=>{const b=e.target.closest("button[data-collection-id]");if(!b)return;collectionSelection=b.dataset.collectionId;collectionStatus("");renderCollection();});
  for(const [id,direction] of [["collectionPrev",-1],["collectionNext",1]])el(id).addEventListener("click",()=>{
   const index=state.collection.findIndex(e=>e.id===collectionSelection),page=Math.floor(index/GALLERY_PAGE_SIZE)+direction;
   const entry=state.collection[page*GALLERY_PAGE_SIZE];if(!entry)return;collectionSelection=entry.id;collectionStatus("");renderCollection();
  });
- el("collectionSave").addEventListener("click",()=>{const name=el("collectionNewName").value;if(collectionChange(()=>M.saveCollection(state,name),copy.collectionSaved))el("collectionNewName").value="";});
+ const newStatus=msg=>{el("collectionNewStatus").textContent=msg;collectionStatus(msg);};
+ el("collectionNewForm").addEventListener("submit",e=>{e.preventDefault();if(!committedSource(state))return;const name=el("collectionNewName").value;if(collectionChange(()=>M.saveCollection(state,name),copy.collectionSaved,newStatus,true))el("collectionNewName").value="";});
+ window.addEventListener("storage",e=>{if(e.key===KEY&&refreshCollection())collectionStatus(copy.collectionChanged);});
+ window.addEventListener("focus",()=>refreshCollection());
+ const viewport=window.visualViewport;
+ const fitDialogs=()=>{if(viewport){for(const id of ["saveBouquetDialog","collectionDialog","saveImageDialog"]){const d=el(id);d.style.setProperty("--dialog-height",Math.floor(viewport.height*.9)+"px");d.style.setProperty("--dialog-offset",Math.round(viewport.offsetTop+(viewport.height-window.innerHeight)/2)+"px");}}};
+ viewport?.addEventListener("resize",fitDialogs);viewport?.addEventListener("scroll",fitDialogs);fitDialogs();
  const direct=el("saveBouquetDialog"),name=el("saveBouquetName"),status=msg=>{el("saveBouquetDialogStatus").textContent=msg;};
- el("saveBouquetDirect").addEventListener("click",()=>{if(!state.bouquet.length||state.collection.length>=M.MAX_COLLECTION)return;cancelDrag(true);el("directSaveStatus").hidden=true;name.value="";status("");if(!direct.open)direct.showModal();name.focus();});
+ el("saveBouquetDirect").addEventListener("click",()=>{refreshCollection();if(!state.bouquet.length||state.collection.length>=M.MAX_COLLECTION||!committedSource(state))return;cancelDrag(true);el("directSaveStatus").hidden=true;name.value="";status("");if(!direct.open)direct.showModal();if(!mobileSave())name.focus();});
  el("cancelSaveBouquet").addEventListener("click",()=>direct.close());
- el("saveBouquetForm").addEventListener("submit",e=>{e.preventDefault();if(!collectionChange(()=>M.saveCollection(state,name.value),copy.collectionSaved,status))return;direct.close();const notice=el("directSaveStatus");notice.textContent=copy.collectionSaved;notice.hidden=false;tell(copy.collectionSaved);});
+ el("saveBouquetForm").addEventListener("submit",e=>{e.preventDefault();if(!collectionChange(()=>M.saveCollection(state,name.value),copy.collectionSaved,status,true))return;direct.close();const notice=el("directSaveStatus");notice.textContent=copy.collectionSaved;notice.hidden=false;tell(copy.collectionSaved);});
  el("collectionRename").addEventListener("click",()=>collectionChange(()=>M.renameCollection(state,collectionSelection,el("collectionName").value),copy.collectionRenamed));
  el("collectionDuplicate").addEventListener("click",()=>{const entry=selectedCollection();if(!entry)return;const suffix=copy.collectionCopySuffix;const name=Array.from(entry.name).slice(0,Math.max(1,M.MAX_BOUQUET_NAME-Array.from(suffix).length)).join("")+suffix;collectionChange(()=>M.duplicateCollection(state,entry.id,name),copy.collectionDuplicated);});
  el("collectionDelete").addEventListener("click",()=>{const entry=selectedCollection();if(entry&&confirm(copy.collectionDeleteConfirm))collectionChange(()=>M.removeCollection(state,entry.id),copy.collectionDeleted);});

@@ -111,3 +111,9 @@
 
 /* V9.13.1: distinguish file exports from an editable collection save. */
 #studio-keepsakes .button-row #saveBouquetDirect{flex:1 1 100%;min-height:44px;font-weight:600;background:#e2e9d9;border-color:#648168;color:#36583b}#studio-keepsakes .button-row #saveBouquetDirect:disabled{opacity:.5}#studio-keepsakes .button-row #png,#studio-keepsakes .button-row #svg{min-height:44px}#directSaveStatus{color:var(--forest);font-weight:600}.direct-save-dialog{width:min(92vw,420px);box-sizing:border-box}.direct-save-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.direct-save-actions button{min-height:44px;white-space:normal}.direct-save-dialog #saveBouquetDialogStatus{min-height:1.2em;color:var(--forest)}
+
+/* V9.13.2: keep save actions reachable above a mobile keyboard. */
+.collection-dialog,.save-image-dialog{box-sizing:border-box;max-height:min(90dvh,var(--dialog-height,90dvh));transform:translateY(var(--dialog-offset,0px))}
+.save-image-dialog #savedBouquetImage[hidden]{display:none}
+.collection-new #collectionNewStatus{font-size:.82rem;color:var(--forest);margin:8px 0 0}
+.collection-new #collectionNewStatus:empty{display:none}

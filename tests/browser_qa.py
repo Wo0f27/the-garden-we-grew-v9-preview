@@ -63,7 +63,7 @@ def journey(browser,name,width,height,mobile=False,reduce="reduce"):
     page.route(PEACH_GIF,lambda route:route.fulfill(status=200,content_type="image/gif",body=PEACH_FIXTURE))
     page.goto(url,wait_until="networkidle")
     expect(page.locator("#app")).to_be_visible()
-    expect(page.locator(".preview-mark")).to_have_text("V9.13.1 preview")
+    expect(page.locator(".preview-mark")).to_have_text("V9.13.2 preview")
     expect(page.locator("select[data-color-id],select#wrap,select#ribbon")).to_have_count(0)
     expect(page.locator(".edition")).to_have_count(0)
     expect(page.locator("#app footer")).to_have_count(0)
@@ -274,7 +274,13 @@ def journey(browser,name,width,height,mobile=False,reduce="reduce"):
     expect(page.locator("#editPosition")).to_be_disabled()
     page.locator("#bouquetArt").screenshot(path=str(OUT/(name+"-bouquet.png")),animations="disabled")
     studio(page,"keepsakes")
-    with page.expect_download() as dl: click(page,"#svg")
+    if mobile:
+        click(page,"#svg")
+        expect(page.locator("#saveImageDialog")).to_be_visible()
+        with page.expect_download() as dl: click(page,"#downloadBouquetImage")
+        click(page,"#closeImageDialog")
+    else:
+        with page.expect_download() as dl: click(page,"#svg")
     svg_file=OUT/(name+".svg"); dl.value.save_as(str(svg_file))
     svg=svg_file.read_text()
     assert "<svg" in svg and "wrap-tie" in svg and "position-handles" not in svg
@@ -285,7 +291,7 @@ def journey(browser,name,width,height,mobile=False,reduce="reduce"):
         expect(page.locator("#saveImageDialog")).to_be_visible()
         expect(page.locator("#savedBouquetImage")).to_be_visible()
         page.wait_for_function("()=>document.querySelector('#savedBouquetImage').naturalWidth===1200")
-        assert page.locator("#savedBouquetImage").evaluate("el=>el.naturalHeight===1320&&el.src.startsWith('data:image/png;base64,')")
+        assert page.locator("#savedBouquetImage").evaluate("el=>el.naturalHeight===1320&&el.src.startsWith('blob:')")
         click(page,"#shareBouquetImage")
         page.wait_for_function("()=>!!window.qaShared")
         assert page.evaluate("window.qaShared")=={"name":"our-garden-bouquet.png","type":"image/png","magic":[137,80,78,71,13,10,26,10]}
@@ -475,7 +481,9 @@ def expansion_pilot(browser):
     fit(page)
     page.locator("#bouquetArt").screenshot(path=str(OUT/"v9-accessories.png"),animations="disabled")
     studio(page,"keepsakes")
-    with page.expect_download() as dl: click(page,"#svg")
+    click(page,"#svg")
+    with page.expect_download() as dl: click(page,"#downloadBouquetImage")
+    click(page,"#closeImageDialog")
     dest=OUT/"v9-floristry.svg";dl.value.save_as(str(dest));out=dest.read_text();assert 'data-foliage="eucalyptus"' in out and 'id="ribbonTexture"' in out and 'id="paperPattern"' in out and 'data-foliage-instance' not in out and 'position-handles' not in out
     assert 'class="bouquet-message-card"' in out and '&amp;' in out and '&lt;love&gt;' in out and 'class="bouquet-pearl-accents"' in out
     page.locator("#bouquetArt").screenshot(path=str(OUT/"v9-floristry.png"),animations="disabled")
@@ -504,9 +512,14 @@ def expansion_pilot(browser):
     expect(page.locator("#collectionGallery .collection-thumb")).to_have_count(2)
     page.locator("#collectionName").fill("Second bouquet");click(page,"#collectionRename")
     assert saved(page)["collection"][1]["name"]=="Second bouquet"
-    with page.expect_download() as dl: click(page,"#collectionSvg")
+    click(page,"#collectionSvg")
+    with page.expect_download() as dl: click(page,"#downloadBouquetImage")
+    click(page,"#closeImageDialog")
     saved_svg=OUT/"v9-collection.svg";dl.value.save_as(str(saved_svg));assert saved_svg.read_text()==out
     click(page,"#collectionPng");expect(page.locator("#savedBouquetImage")).to_be_visible();page.wait_for_function("()=>document.querySelector('#savedBouquetImage').naturalWidth===1200")
+    with page.expect_download() as dl: click(page,"#downloadBouquetImage")
+    exported=OUT/"v9-collection.png";dl.value.save_as(str(exported))
+    assert exported.read_bytes()[:8]==b"\x89PNG\r\n\x1a\n" and struct.unpack(">II",exported.read_bytes()[16:24])==(1200,1320)
     click(page,"#closeImageDialog");expect(page.locator("#collectionDialog")).to_be_visible()
     click(page,"#closeCollection")
     studio(page,"materials")
@@ -713,6 +726,64 @@ def creative_studio_review(browser):
     context.close()
     print("V9.12 creative studio: quantity undo, panel sizing, visual selection, draft isolation, tool persistence and zoom PASS.",flush=True)
 
+def save_reliability_review(browser):
+    context=browser.new_context(viewport={"width":390,"height":844},is_mobile=True,has_touch=True,reduced_motion="reduce",accept_downloads=True)
+    page=context.new_page()
+    errors=[]
+    page.on("pageerror",lambda e:errors.append(str(e)))
+    page.goto(url,wait_until="networkidle");expect(page.locator("#app")).to_be_visible()
+    page.evaluate("""()=>{const M=GardenModel,s=M.fresh();M.plant(s,'rose');for(let i=0;i<4;i++)M.water(s,'rose');M.add(s,'rose');M.setWrapped(s,true);localStorage.setItem('the-garden-we-grew-v9-preview',JSON.stringify(s));}""")
+    page.reload(wait_until="networkidle")
+    other=context.new_page();other.goto(url,wait_until="networkidle")
+    def arrive(p):
+        expect(p.locator("#app")).to_be_visible()
+        click(p,"#openGate");go(p,"gardenPath","nursery");go(p,"nursery","glassEntrance");click(p,"#glassDoor");studio(p,"keepsakes")
+    def save(p,name):
+        click(p,"#saveBouquetDirect");p.locator("#saveBouquetName").fill(name);click(p,"#confirmSaveBouquet")
+        expect(p.locator("#directSaveStatus")).to_be_visible()
+    arrive(page);arrive(other)
+    save(page,"First tab");save(other,"Second tab")
+    assert [e["name"] for e in saved(page)["collection"]]==["First tab","Second tab"]
+    click(page,"#wrapBouquet")
+    assert len(saved(page)["collection"])==2
+    # The preview mismatch is explicit and cancel leaves the saved state untouched.
+    studio(page,"materials");click(page,'#paperStyleCards button[data-option-value="gingham"]')
+    studio(page,"keepsakes");before=saved(page)
+    page.once("dialog",lambda d:d.dismiss());click(page,"#saveBouquetDirect")
+    expect(page.locator("#saveBouquetDialog")).to_be_hidden();assert saved(page)==before
+    click(page,"#wrapBouquet")
+    # Simulate a quota/storage error: keep the input and old collection intact.
+    page.evaluate("""()=>{window.qaSetItem=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k==='the-garden-we-grew-v9-preview')throw new DOMException('quota','QuotaExceededError');return qaSetItem.call(this,k,v)}}""")
+    click(page,"#saveBouquetDirect");page.locator("#saveBouquetName").fill("Retry me");click(page,"#confirmSaveBouquet")
+    expect(page.locator("#saveBouquetDialog")).to_be_visible();expect(page.locator("#saveBouquetDialogStatus")).to_contain_text("could not be saved")
+    assert len(saved(page)["collection"])==2
+    page.evaluate("()=>{Storage.prototype.setItem=qaSetItem}")
+    click(page,"#confirmSaveBouquet");expect(page.locator("#directSaveStatus")).to_be_visible()
+    assert len(saved(page)["collection"])==3
+    # Force a full-resolution encode failure, verify the smaller PNG.
+    page.evaluate("""()=>{window.qaToBlob=HTMLCanvasElement.prototype.toBlob;HTMLCanvasElement.prototype.toBlob=function(cb,...args){if(this.width===1200)return cb(null);return qaToBlob.call(this,cb,...args)}}""")
+    click(page,"#png");page.wait_for_function("()=>document.querySelector('#savedBouquetImage').naturalWidth===800")
+    expect(page.locator("#saveImageStatus")).to_contain_text("smaller PNG")
+    with page.expect_download() as dl: click(page,"#downloadBouquetImage")
+    small=OUT/"v9-smaller.png";dl.value.save_as(str(small));assert struct.unpack(">II",small.read_bytes()[16:24])==(800,880)
+    click(page,"#closeImageDialog")
+    # Total PNG failure falls back to an actual downloadable SVG.
+    page.evaluate("()=>{HTMLCanvasElement.prototype.toBlob=function(cb){cb(null)}}")
+    click(page,"#png");expect(page.locator("#saveImageStatus")).to_contain_text("could not create a PNG")
+    with page.expect_download() as dl: click(page,"#downloadBouquetImage")
+    fallback=OUT/"v9-fallback.svg";dl.value.save_as(str(fallback));assert "<svg" in fallback.read_text()
+    click(page,"#closeImageDialog")
+    # Cancellation must not leave either export button locked.
+    page.evaluate("()=>{HTMLCanvasElement.prototype.toBlob=function(cb,...args){setTimeout(()=>qaToBlob.call(this,cb,...args),900)}}")
+    click(page,"#png");click(page,"#closeImageDialog");expect(page.locator("#png")).to_be_enabled()
+    page.evaluate("()=>{HTMLCanvasElement.prototype.toBlob=qaToBlob}")
+    click(page,"#png");page.wait_for_function("()=>document.querySelector('#savedBouquetImage').naturalWidth===1200")
+    click(page,"#closeImageDialog")
+    page.reload(wait_until="networkidle");assert len(saved(page)["collection"])==3
+    assert not errors,errors
+    context.close()
+    print("V9.13.2 mobile save retries, SVG fallback, cancellation, quota rollback and two-tab preservation PASS.",flush=True)
+
 def compact_canvas_review(browser):
     context=browser.new_context(viewport={"width":400,"height":667},is_mobile=True,has_touch=True,reduced_motion="reduce")
     page=context.new_page()
@@ -753,6 +824,7 @@ try:
         release_storage_review(browser)
         creative_studio_review(browser)
         compact_canvas_review(browser)
+        save_reliability_review(browser)
         browser.close()
     print("Browser QA PASS; screenshots and exports:",OUT,flush=True)
 finally:
